@@ -5,6 +5,7 @@ members = [
     "crates/rustgram-tl",
     "crates/rustgram-mtproto",
     "crates/rustgram-transport",
+    "crates/rustgram-tl-gen",
 ]
 
 [workspace.package]
@@ -27,6 +28,7 @@ bytes = "1"
 rustgram-crypto = { path = "crates/rustgram-crypto" }
 rustgram-tl = { path = "crates/rustgram-tl" }
 rustgram-mtproto = { path = "crates/rustgram-mtproto" }
+rustgram-transport = { path = "crates/rustgram-transport" }
 
 [profile.release]
 opt-level = 3

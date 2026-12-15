@@ -11,6 +11,9 @@ core upward. The upstream repository was empty when work started.
   booleans, and vectors.
 - `rustgram-mtproto`: MTProto 2.0 KDF2 and authenticated encrypted packet
   framing.
+- `rustgram-transport`: abridged and intermediate TCP frame codecs.
+- `rustgram-tl-gen`: schema parser and Rust generator for flat declarations with
+  primitive fields; unsupported generic and flagged forms report a line number.
 
 The API and MTProto schema inputs are in `schema/`, copied from TDLib's
 `td/generate/scheme/`. Their upstream license notice is included alongside them.
@@ -30,6 +33,6 @@ CARGO_TARGET_DIR=/root/.cache/rustgram-target cargo test --workspace
 
 ## Scope
 
-This is the protocol foundation, not yet a usable Telegram app. TL schema code
-generation, the network handshake and transport, session persistence, the API
-client, and the Android UI remain to be implemented.
+This is the protocol foundation, not yet a usable Telegram app. Full Telegram
+schema generation, the network handshake, socket connection management, session
+persistence, the API client, and Android UI remain to be implemented.

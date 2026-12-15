@@ -24,6 +24,8 @@ pub enum DhError {
     BadGenerator(u32),
     #[error("g = {g} is not a generator of the (p-1)/2 subgroup for this prime")]
     BadGeneratorForPrime { g: u32 },
+    #[error("dh_prime or (dh_prime - 1) / 2 is composite")]
+    CompositePrime,
     #[error("g_a is not in the safe interval (2^1984, p - 2^1984)")]
     UnsafePublicValue,
     #[error("g_b or the shared key did not fit in 256 bytes")]
@@ -60,6 +62,10 @@ impl DhHandshake {
             return Err(DhError::BadPrimeBits);
         }
         check_generator(generator, &prime)?;
+        let q = (&prime - BigUint::from(1u32)) >> 1usize;
+        if !is_probable_prime(&prime) || !is_probable_prime(&q) {
+            return Err(DhError::CompositePrime);
+        }
 
         let mut seed = vec![0u8; KEY_LEN];
         OsRng.fill_bytes(&mut seed);
@@ -68,6 +74,7 @@ impl DhHandshake {
         exponent |= BigUint::from(1u32) << (PRIME_BITS - 1);
 
         let g_b = BigUint::from(generator).modpow(&exponent, &prime);
+        check_public_value(&g_b, &prime)?;
         Ok(Self {
             prime,
             generator,
@@ -138,6 +145,43 @@ fn to_fixed(value: &BigUint) -> [u8; KEY_LEN] {
     let mut out = [0u8; KEY_LEN];
     out[KEY_LEN - bytes.len()..].copy_from_slice(&bytes);
     out
+}
+
+/// Miller–Rabin probable-prime test. A 2048-bit candidate is checked against
+/// 32 small prime bases; Telegram's prime is stable and may be cached by the
+/// caller after this first validation.
+fn is_probable_prime(n: &BigUint) -> bool {
+    const BASES: [u64; 32] = [
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53,
+        59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131,
+    ];
+    let two = BigUint::from(2u32);
+    if n < &two { return false; }
+    for p in BASES {
+        let p_big = BigUint::from(p);
+        if n == &p_big { return true; }
+        if n % &p_big == BigUint::from(0u32) { return false; }
+    }
+
+    let n_minus_one = n - BigUint::from(1u32);
+    let mut d = n_minus_one.clone();
+    let mut s = 0u32;
+    while (&d & BigUint::from(1u32)) == BigUint::from(0u32) {
+        d >>= 1usize;
+        s += 1;
+    }
+
+    'base: for base in BASES {
+        let a = BigUint::from(base);
+        let mut x = a.modpow(&d, n);
+        if x == BigUint::from(1u32) || x == n_minus_one { continue; }
+        for _ in 1..s {
+            x = (&x * &x) % n;
+            if x == n_minus_one { continue 'base; }
+        }
+        return false;
+    }
+    true
 }
 
 #[cfg(test)]

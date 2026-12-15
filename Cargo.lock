@@ -223,6 +223,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustgram-tl-gen"
+version = "0.1.0"
+dependencies = [
+ "rustgram-tl",
+ "thiserror",
+]
+
+[[package]]
 name = "rustgram-transport"
 version = "0.1.0"
 dependencies = [
