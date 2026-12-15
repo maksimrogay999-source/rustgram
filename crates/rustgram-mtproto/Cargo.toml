@@ -9,4 +9,5 @@ description = "MTProto 2.0 encrypted packet framing"
 
 [dependencies]
 rustgram-crypto = { workspace = true }
+rustgram-tl = { workspace = true }
 thiserror = { workspace = true }

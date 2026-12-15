@@ -5,6 +5,8 @@
 //! seq_no, body length, body and random padding form the AES-IGE encrypted part.
 //! Client-to-server uses x=0; server-to-client uses x=8 in both KDFs.
 
+pub mod handshake;
+
 use rustgram_crypto::{auth_key_id, ige, random_vec, sha256};
 use thiserror::Error;
 

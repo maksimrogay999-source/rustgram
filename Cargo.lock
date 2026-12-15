@@ -212,6 +212,7 @@ name = "rustgram-mtproto"
 version = "0.1.0"
 dependencies = [
  "rustgram-crypto",
+ "rustgram-tl",
  "thiserror",
 ]
 

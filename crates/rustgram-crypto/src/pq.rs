@@ -6,14 +6,11 @@
 //! returned sorted so `p < q`, with leading zero bytes stripped, because that is
 //! what the server re-derives and compares against a hash.
 
-use num_bigint::BigUint;
-use num_traits::Zero;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum FactorError {
     #[error("pq is too small or not composite")]
     NotComposite,
-    #[error("pq is longer than 8 bytes; the server never sends that")]
+    #[error("pq is longer than 8 bytes")]
     TooLong(usize),
     #[error("no factor found after the rho retries")]
     NoFactor,
@@ -134,51 +131,6 @@ pub fn factorize_u64(pq: u64) -> Result<(u64, u64), FactorError> {
     Err(FactorError::NoFactor)
 }
 
-/// Big-int fallback for a `pq` wider than 64 bits. Telegram does not send one,
-/// but a malformed `resPQ` should be rejected by a check, not by a panic.
-fn factorize_big(pq: &BigUint) -> Result<(BigUint, BigUint), FactorError> {
-    let n = pq.clone();
-    let two = BigUint::from(2u32);
-    if &n % &two == BigUint::zero() {
-        return Ok((two, &n / BigUint::from(2u32)));
-    }
-
-    let mut c: u64 = 1;
-    while c < 64 {
-        let cc = BigUint::from(c);
-        let mut x = BigUint::from(2u32);
-        let mut y = BigUint::from(2u32);
-        let mut d = BigUint::from(1u32);
-
-        let mut steps = 0u32;
-        while d == BigUint::from(1u32) && steps < 1_000_000 {
-            x = (&x * &x + &cc) % &n;
-            y = (&y * &y + &cc) % &n;
-            y = (&y * &y + &cc) % &n;
-            let diff = if x > y { &x - &y } else { &y - &x };
-            d = gcd_big(&diff, &n);
-            steps += 1;
-        }
-        if d != BigUint::from(1u32) && d != n {
-            let other = &n / &d;
-            return Ok(if d < other { (d, other) } else { (other, d) });
-        }
-        c += 1;
-    }
-    Err(FactorError::NoFactor)
-}
-
-fn gcd_big(a: &BigUint, b: &BigUint) -> BigUint {
-    let mut a = a.clone();
-    let mut b = b.clone();
-    while !b.is_zero() {
-        let t = &a % &b;
-        a = b;
-        b = t;
-    }
-    a
-}
-
 /// Factors the raw `pq` bytes from `resPQ`.
 ///
 /// Returns `p` and `q` as minimal big-endian byte strings with no leading
@@ -205,13 +157,10 @@ pub fn factorize(pq: &[u8]) -> Result<(Vec<u8>, Vec<u8>), FactorError> {
         return Ok((minimal_be(p), minimal_be(q)));
     }
 
-    if trimmed.len() > 16 {
+    if trimmed.len() > 8 {
         return Err(FactorError::TooLong(trimmed.len()));
     }
-
-    let value = BigUint::from_bytes_be(trimmed);
-    let (p, q) = factorize_big(&value)?;
-    Ok((p.to_bytes_be(), q.to_bytes_be()))
+    unreachable!("length <= 8 is handled by the u64 path")
 }
 
 fn minimal_be(value: u64) -> Vec<u8> {

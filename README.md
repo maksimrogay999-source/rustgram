@@ -10,7 +10,7 @@ core upward. The upstream repository was empty when work started.
 - `rustgram-tl`: checked TL primitive encoder/decoder for integers, byte strings,
   booleans, and vectors.
 - `rustgram-mtproto`: MTProto 2.0 KDF2 and authenticated encrypted packet
-  framing.
+  framing, plus the first `req_pq_multi` → `req_DH_params` handshake steps.
 - `rustgram-transport`: abridged and intermediate TCP frame codecs.
 - `rustgram-tl-gen`: schema parser and Rust generator for flat declarations with
   primitive fields; unsupported generic and flagged forms report a line number.
@@ -33,6 +33,6 @@ CARGO_TARGET_DIR=/root/.cache/rustgram-target cargo test --workspace
 
 ## Scope
 
-This is the protocol foundation, not yet a usable Telegram app. Full Telegram
-schema generation, the network handshake, socket connection management, session
-persistence, the API client, and Android UI remain to be implemented.
+This is the protocol foundation, not yet a usable Telegram app. DH handshake
+completion, full Telegram schema generation, socket connection management,
+session persistence, the API client, and Android UI remain to be implemented.
