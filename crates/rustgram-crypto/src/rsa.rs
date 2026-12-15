@@ -67,6 +67,42 @@ impl RsaKey {
         out[MODULUS_LEN - bytes.len()..].copy_from_slice(&bytes);
         Ok(out)
     }
+
+    /// Telegram's modern RSA_PAD construction from TDLib's
+    /// `AuthKeyHandshake::on_res_pq`. Input is the TL-serialized
+    /// `p_q_inner_data*` object and must fit in 144 bytes.
+    pub fn encrypt_telegram_padded(&self, data: &[u8]) -> Result<[u8; MODULUS_LEN], RsaError> {
+        if data.len() > 144 { return Err(RsaError::TelegramDataTooLong(data.len())); }
+        for _ in 0..128 {
+            let aes_key = crate::random_bytes::<32>();
+            let mut padded = [0u8; 192];
+            padded[..data.len()].copy_from_slice(data);
+            crate::random_vec(192 - data.len()).iter().enumerate().for_each(|(i, b)| padded[data.len() + i] = *b);
+            let mut hash_input = Vec::with_capacity(32 + padded.len());
+            hash_input.extend_from_slice(&aes_key);
+            hash_input.extend_from_slice(&padded);
+
+            // TDLib builds data || SHA256(aes_key || data), reverses only the
+            // data prefix, and AES-IGE encrypts the resulting 224 bytes.
+            let mut encrypted_part = Vec::with_capacity(224);
+            encrypted_part.extend(padded.iter().rev().copied());
+            encrypted_part.extend_from_slice(&crate::sha256(&hash_input));
+            let zero_iv = [0u8; 32];
+            crate::ige::encrypt(&aes_key, &zero_iv, &mut encrypted_part)
+                .expect("224-byte RSA_PAD payload is block aligned");
+
+            let ciphertext_hash = crate::sha256(&encrypted_part);
+            let mut rsa_block = [0u8; MODULUS_LEN];
+            for i in 0..32 { rsa_block[i] = aes_key[i] ^ ciphertext_hash[i]; }
+            rsa_block[32..].copy_from_slice(&encrypted_part);
+            match self.encrypt(&rsa_block) {
+                Ok(ciphertext) => return Ok(ciphertext),
+                Err(RsaError::ValueTooLarge) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(RsaError::PaddingRetriesExhausted)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -75,6 +111,10 @@ pub enum RsaError {
     TooLong(usize),
     #[error("input value is not smaller than the modulus")]
     ValueTooLarge,
+    #[error("Telegram RSA_PAD input is {0} bytes; maximum is 144")]
+    TelegramDataTooLong(usize),
+    #[error("Telegram RSA_PAD could not find an RSA block below the modulus")]
+    PaddingRetriesExhausted,
 }
 
 /// SHA1 over the TL serialisation of `rsa_public_key`, bytes 12..20 as i64 LE.
@@ -173,5 +213,18 @@ mod tests {
     fn rejects_value_above_modulus() {
         let key = production_key();
         assert_eq!(key.encrypt(&[0xffu8; MODULUS_LEN]), Err(RsaError::ValueTooLarge));
+    }
+
+    #[test]
+    fn telegram_rsa_pad_returns_fixed_ciphertext() {
+        let key = production_key();
+        let ciphertext = key.encrypt_telegram_padded(&[0x5au8; 144]).unwrap();
+        assert_eq!(ciphertext.len(), MODULUS_LEN);
+        assert_ne!(ciphertext, [0u8; MODULUS_LEN]);
+    }
+
+    #[test]
+    fn telegram_rsa_pad_rejects_oversized_inner_data() {
+        assert_eq!(production_key().encrypt_telegram_padded(&[0u8; 145]), Err(RsaError::TelegramDataTooLong(145)));
     }
 }
