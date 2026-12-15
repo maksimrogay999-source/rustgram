@@ -1,0 +1,5 @@
+target/
+work/
+*.apk
+*.keystore
+.DS_Store
